@@ -131,9 +131,9 @@ class CheckoutView(APIView):
             ).delete()
 
             # Send confirmation email after the transaction commits.
-            transaction.on_commit(
-                lambda: send_order_confirmation_email.delay(order.id)
-            )
+            #transaction.on_commit(
+                #lambda: send_order_confirmation_email.delay(order.id)
+           # )
 
         return Response(
             OrderSerializer(order).data,
