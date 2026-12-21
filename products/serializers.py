@@ -12,12 +12,28 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class ProductSerializer(serializers.ModelSerializer):
-    """Serialize product data and validate price and category activation rules."""
+    """Serialize product data and validate price and category rules."""
+
+    # Return the actual Cloudinary image URL
+    image = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
         fields = "__all__"
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = [
+            "id",
+            "image",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_image(self, obj):
+        """Return the secure Cloudinary image URL."""
+
+        if not obj.image:
+            return None
+
+        return obj.image.build_url(secure=True)
 
     def validate_price(self, value):
         """Ensure the product price is greater than zero."""
@@ -30,7 +46,7 @@ class ProductSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        """Prevent activating a product if its category is inactive."""
+        """Prevent activating products in inactive categories."""
 
         category = attrs.get(
             "category",

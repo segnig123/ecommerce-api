@@ -14,13 +14,22 @@ from pathlib import Path
 import environ
 from datetime import timedelta
 
+from celery.schedules import crontab
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
 # Environment configuration
 env = environ.Env()
+environ.Env.read_env(BASE_DIR / ".env", overwrite=True)
 
-environ.Env.read_env(BASE_DIR / ".env")
+# Import after read_env, so Cloudinary can see CLOUDINARY_URL
+import os
+os.environ["CLOUDINARY_URL"] = env("CLOUDINARY_URL").strip()
 
+import cloudinary
+
+cloudinary.config(secure=True)
 
 
 # Quick-start development settings - unsuitable for production
@@ -59,7 +68,7 @@ INSTALLED_APPS = [
     'django_filters',
     'rest_framework_simplejwt.token_blacklist',
     "corsheaders",
-
+    "cloudinary",
 ]
 
 MIDDLEWARE = [
@@ -173,9 +182,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 
 # Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+# https://docs.djangoproject.com/en/6.1/topics/email/
 
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = "noreply@ecommerce.com"
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
@@ -199,10 +209,8 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
-
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
-
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
@@ -263,14 +271,6 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "Africa/Addis_Ababa"
-
-
-# Email Configuration
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-
-DEFAULT_FROM_EMAIL = "noreply@ecommerce.com"
-
-from celery.schedules import crontab
 
 CELERY_BEAT_SCHEDULE = {
     "count-pending-orders-every-minute": {

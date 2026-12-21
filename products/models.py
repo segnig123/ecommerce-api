@@ -1,4 +1,5 @@
 from django.db import models
+from cloudinary.models import CloudinaryField
 
 
 class Category(models.Model):
@@ -17,6 +18,13 @@ class Product(models.Model):
         Category,
         on_delete=models.PROTECT,
         related_name='products'
+    )
+
+    image = CloudinaryField(
+        "image",
+        folder="mystore/products",
+        blank=True,
+        null=True,
     )
 
     name = models.CharField(max_length=225)
