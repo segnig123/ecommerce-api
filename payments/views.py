@@ -126,7 +126,7 @@ class PaymentCreateView(APIView):
                     }
                 ],
                 # Stripe's minimum lifetime is 30 minutes.
-                expires_at=int(time.time()) + 31 * 60,
+                expires_at=int(time.time()) + 35 * 60,
                 success_url=with_order(
                     settings.STRIPE_SUCCESS_URL, payment.order_id
                 ),
@@ -145,6 +145,7 @@ class PaymentCreateView(APIView):
                 },
             )
         except stripe.StripeError:
+            logger.exception("Stripe session creation failed")
             payment.status = Payment.Status.FAILED
             payment.failure_message = "Unable to create Stripe checkout session."
             payment.save(update_fields=["status", "failure_message", "updated_at"])
