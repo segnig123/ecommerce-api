@@ -150,6 +150,10 @@ class StripeWebhookView(APIView):
         event_type = event["type"]
         event_data = event["data"]["object"]
 
+        # Stripe objects are not dicts (no .get), so convert once here.
+        if hasattr(event_data, "to_dict"):
+            event_data = event_data.to_dict()
+
         with transaction.atomic():
 
             stripe_event, created = StripeEvent.objects.get_or_create(
@@ -192,7 +196,12 @@ class StripeWebhookView(APIView):
             stripe_checkout_session_id=session.get("id"),
         ).first()
 
-        if not payment or payment.status != Payment.Status.PENDING:
+        # A declined card marks the payment FAILED, but the customer can
+        # still succeed with another card in the same Checkout Session.
+        if not payment or payment.status not in (
+            Payment.Status.PENDING,
+            Payment.Status.FAILED,
+        ):
             return
 
         payment.status = Payment.Status.SUCCEEDED
@@ -200,11 +209,13 @@ class StripeWebhookView(APIView):
             "payment_intent"
         )
         payment.paid_at = timezone.now()
+        payment.failure_message = ""
 
         payment.save(update_fields=[
             "status",
             "stripe_payment_intent_id",
             "paid_at",
+            "failure_message",
             "updated_at",
         ])
 

@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.generics import UpdateAPIView,ListAPIView, RetrieveAPIView
 
-from carts.models import CartItem
+from carts.models import Cart, CartItem
 from products.models import Product
 
 from .models import Order, OrderItem
@@ -37,7 +37,9 @@ class CheckoutView(APIView):
 
         with transaction.atomic():
 
-            # Retrieve and lock the user's cart items.
+            # Lock the cart so two checkouts cannot both use its items.
+            Cart.objects.select_for_update().filter(user=request.user).first()
+
             cart_items = list(
                 CartItem.objects
                 .filter(cart__user=request.user)
@@ -131,9 +133,12 @@ class CheckoutView(APIView):
             ).delete()
 
             # Send confirmation email after the transaction commits.
-            #transaction.on_commit(
-                #lambda: send_order_confirmation_email.delay(order.id)
-           # )
+            transaction.on_commit(
+                lambda: send_order_confirmation_email.apply_async(
+                    args=[order.id], retry=False
+                ),
+                robust=True,  # a broker outage must not fail a saved order
+            )
 
         return Response(
             OrderSerializer(order).data,
