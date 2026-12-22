@@ -83,9 +83,9 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-]
+CORS_ALLOWED_ORIGINS = env.list(
+    "CORS_ALLOWED_ORIGINS", default=["http://localhost:5173"]
+)
 
 ROOT_URLCONF = 'config.urls'
 
@@ -223,13 +223,16 @@ STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 
 STRIPE_SUCCESS_URL = env(
     "STRIPE_SUCCESS_URL",
-    default="http://localhost:3000/payment/success?session_id={CHECKOUT_SESSION_ID}",
+    default="http://localhost:5173/payment/success?session_id={CHECKOUT_SESSION_ID}",
 )
 
 STRIPE_CANCEL_URL = env(
     "STRIPE_CANCEL_URL",
-    default="http://localhost:3000/payment/cancelled",
+    default="http://localhost:5173/payment/cancelled",
 )
+
+# Shared secret for the scheduled cleanup job (empty disables the endpoint)
+CLEANUP_SECRET = env("CLEANUP_SECRET", default="")
 
 # Production security settings
 
@@ -275,6 +278,10 @@ CELERY_TASK_IGNORE_RESULT = True
 CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 5}
 
 CELERY_BEAT_SCHEDULE = {
+    "release-abandoned-orders": {
+        "task": "orders.tasks.release_abandoned_orders",
+        "schedule": 600.0,
+    },
     "count-pending-orders-every-minute": {
         "task": "orders.tasks.count_pending_orders",
         "schedule": 60.0,

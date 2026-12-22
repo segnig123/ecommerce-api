@@ -1,12 +1,16 @@
+import hmac
+
+from django.conf import settings
 from django.db import transaction
 from django.db.models import F
+from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.generics import UpdateAPIView,ListAPIView, RetrieveAPIView
 
-from carts.models import Cart, CartItem
+from carts.models import CartItem
 from products.models import Product
 
 from .models import Order, OrderItem
@@ -15,7 +19,7 @@ from .serializers import CheckoutSerializer, OrderSerializer, OrderStatusUpdateS
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
-from drf_spectacular.utils import extend_schema_view
+from drf_spectacular.utils import extend_schema, extend_schema_view
 
 from .docs import (
     checkout_docs,
@@ -23,7 +27,8 @@ from .docs import (
     order_detail_docs,
     order_status_update_docs,
 )
-from .tasks import send_order_confirmation_email
+from .services import cancel_order, expire_open_sessions, lock_cart
+from .tasks import release_abandoned_orders
 
 @checkout_docs
 class CheckoutView(APIView):
@@ -37,8 +42,8 @@ class CheckoutView(APIView):
 
         with transaction.atomic():
 
-            # Lock the cart so two checkouts cannot both use its items.
-            Cart.objects.select_for_update().filter(user=request.user).first()
+            # Lock the cart so two checkouts cannot run at the same time.
+            lock_cart(request.user.id)
 
             cart_items = list(
                 CartItem.objects
@@ -52,6 +57,14 @@ class CheckoutView(APIView):
                     {"detail": "Your shopping cart is empty."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
+
+            # A new checkout replaces any unpaid order and frees its stock.
+            unpaid_orders = Order.objects.select_for_update().filter(
+                user=request.user, status=Order.Status.PENDING
+            )
+            for old_order in unpaid_orders:
+                expire_open_sessions(old_order)
+                cancel_order(old_order)
 
             # Lock products to prevent concurrent stock deductions.
             product_ids = [item.product_id for item in cart_items]
@@ -127,19 +140,6 @@ class CheckoutView(APIView):
                     stock_quantity=F("stock_quantity") - item.quantity
                 )
 
-            # Clear the shopping cart.
-            CartItem.objects.filter(
-                cart__user=request.user
-            ).delete()
-
-            # Send confirmation email after the transaction commits.
-            transaction.on_commit(
-                lambda: send_order_confirmation_email.apply_async(
-                    args=[order.id], retry=False
-                ),
-                robust=True,  # a broker outage must not fail a saved order
-            )
-
         return Response(
             OrderSerializer(order).data,
             status=status.HTTP_201_CREATED
@@ -179,7 +179,7 @@ class OrderListView(ListAPIView):
         return (
             Order.objects
             .filter(user=self.request.user)
-            .prefetch_related("items")
+            .prefetch_related("items", "payments")
         )
 
 @order_detail_docs
@@ -193,7 +193,7 @@ class OrderDetailView(RetrieveAPIView):
         return (
             Order.objects
             .filter(user=self.request.user)
-            .prefetch_related("items")
+            .prefetch_related("items", "payments")
         )
 
 @order_status_update_docs
@@ -203,3 +203,47 @@ class OrderStatusUpdateView(UpdateAPIView):
     queryset = Order.objects.all()
     serializer_class = OrderStatusUpdateSerializer
     permission_classes = [IsAdminUser]
+
+
+@extend_schema(exclude=True)
+class ReleaseAbandonedOrdersView(APIView):
+    """Run the stock cleanup for a scheduler that knows the shared secret."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        secret = settings.CLEANUP_SECRET
+        provided = request.headers.get("X-Cleanup-Secret", "")
+
+        if not secret or not hmac.compare_digest(
+            provided.encode(), secret.encode()
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        return Response({"released": release_abandoned_orders()})
+
+
+class OrderCancelView(APIView):
+    """Let customers cancel their own unpaid order and free its stock."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=None, responses=OrderSerializer)
+    def post(self, request, pk):
+        with transaction.atomic():
+            lock_cart(request.user.id)
+            order = get_object_or_404(
+                Order.objects.select_for_update(), pk=pk, user=request.user
+            )
+
+            if order.status != Order.Status.PENDING:
+                return Response(
+                    {"detail": "Only unpaid orders can be cancelled."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            expire_open_sessions(order)
+            cancel_order(order)
+
+        return Response(OrderSerializer(order).data)

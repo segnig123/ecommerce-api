@@ -144,7 +144,8 @@ class CheckoutViewTest(OrderAPITestBase):
         self.product.refresh_from_db()
 
         self.assertEqual(self.product.stock_quantity, 8)
-        self.assertEqual(CartItem.objects.count(), 0)
+        # The cart is kept until Stripe confirms the payment.
+        self.assertEqual(CartItem.objects.count(), 1)
 
     def test_checkout_requires_authentication(self):
         """Test that unauthenticated users cannot checkout."""

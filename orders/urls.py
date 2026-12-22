@@ -5,11 +5,19 @@ from .views import (
     OrderListView,
     OrderDetailView,
     OrderStatusUpdateView,
+    ReleaseAbandonedOrdersView,
+    OrderCancelView,
 )
 
 app_name = "orders"
 
 urlpatterns = [
+    path("<int:pk>/cancel/", OrderCancelView.as_view(), name="order-cancel"),
+    path(
+        "release-abandoned/",
+        ReleaseAbandonedOrdersView.as_view(),
+        name="release-abandoned",
+    ),
     path(
         "checkout/",
         CheckoutView.as_view(),

@@ -1,0 +1,22 @@
+name: Release abandoned orders
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the cleanup endpoint
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          CLEANUP_SECRET: ${{ secrets.CLEANUP_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 30 --retry-all-errors --max-time 120 \
+            -X POST -H "X-Cleanup-Secret: $CLEANUP_SECRET" \
+            "${API_BASE_URL%/}/api/orders/release-abandoned/"

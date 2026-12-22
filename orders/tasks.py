@@ -1,8 +1,19 @@
+import logging
+from datetime import timedelta
+
 from celery import shared_task
 from django.core.mail import send_mail
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import APIException
+
+from payments.models import Payment
 
 from .models import Order
+from .services import cancel_order, expire_open_sessions, lock_cart
 import smtplib
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task
@@ -70,3 +81,34 @@ def count_pending_orders():
     print(f"Currently there are {count} pending orders.")
 
     return count
+
+
+@shared_task
+def release_abandoned_orders():
+    """Return the stock held by orders that were never paid."""
+    cutoff = timezone.now() - timedelta(hours=1)
+    stale = (
+        Order.objects
+        .filter(status=Order.Status.PENDING, created_at__lt=cutoff)
+        .exclude(payments__status=Payment.Status.SUCCEEDED)
+        .exclude(payments__created_at__gte=cutoff)
+        .values_list("id", "user_id")
+    )
+    released = 0
+
+    for order_id, user_id in list(stale):
+        try:
+            with transaction.atomic():
+                lock_cart(user_id)
+                order = Order.objects.select_for_update().filter(
+                    id=order_id, status=Order.Status.PENDING
+                ).first()
+
+                if order:
+                    expire_open_sessions(order)
+                    cancel_order(order)
+                    released += 1
+        except APIException:
+            logger.warning("Could not release order %s yet.", order_id)
+
+    return released

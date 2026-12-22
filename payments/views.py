@@ -1,3 +1,6 @@
+import logging
+import time
+
 import stripe
 
 from decimal import Decimal
@@ -18,9 +21,20 @@ from django.utils import timezone
 from rest_framework.permissions import AllowAny
 
 from orders.models import Order
+from orders.services import cancel_order, lock_cart, remove_purchased_items
+from orders.tasks import send_order_confirmation_email
 
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
+
+logger = logging.getLogger(__name__)
+
+
+def with_order(url, order_id):
+    """Tell the frontend which order the customer is returning from."""
+    separator = "&" if "?" in url else "?"
+    return f"{url}{separator}order={order_id}"
+
 
 class PaymentCreateView(APIView):
     """Create a payment and generate a Stripe Checkout Session."""
@@ -37,17 +51,68 @@ class PaymentCreateView(APIView):
         )
 
         serializer.is_valid(raise_exception=True)
-
-        payment = serializer.save()
-
+        order_id = serializer.validated_data["order"].pk
         stripe.api_key = settings.STRIPE_SECRET_KEY
 
+        # The order lock stops two requests from creating two sessions.
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(pk=order_id)
+
+            if order.status != Order.Status.PENDING:
+                return Response(
+                    {"error": "This order can no longer be paid."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            existing = order.payments.filter(
+                status__in=[Payment.Status.PENDING, Payment.Status.FAILED],
+                stripe_checkout_session_id__isnull=False,
+            ).first()
+
+            if existing:
+                return self.resume_session(order, existing)
+
+            return self.create_session(serializer.save())
+
+    def resume_session(self, order, payment):
+        """Send the customer back to the session they already have."""
+        try:
+            session = stripe.checkout.Session.retrieve(
+                payment.stripe_checkout_session_id
+            )
+        except stripe.StripeError:
+            return Response(
+                {"error": "Payment initialization failed."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        if session.status == "open":
+            return Response(
+                {
+                    "message": "Checkout session resumed.",
+                    "payment_id": payment.id,
+                    "checkout_url": session.url,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        if session.status == "complete":
+            return Response(
+                {"error": "Your payment is being confirmed."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        cancel_order(order)
+        return Response(
+            {"error": "This checkout expired. Please check out again."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    def create_session(self, payment):
         try:
             session = stripe.checkout.Session.create(
                 mode="payment",
-
                 payment_method_types=["card"],
-
                 line_items=[
                     {
                         "price_data": {
@@ -55,60 +120,51 @@ class PaymentCreateView(APIView):
                             "product_data": {
                                 "name": f"Order #{payment.order_id}",
                             },
-                            "unit_amount": int(
-                                payment.amount * Decimal("100")
-                            ),
+                            "unit_amount": int(payment.amount * Decimal("100")),
                         },
                         "quantity": 1,
                     }
                 ],
-
-                success_url=settings.STRIPE_SUCCESS_URL,
-                cancel_url=settings.STRIPE_CANCEL_URL,
-
+                # Stripe's minimum lifetime is 30 minutes.
+                expires_at=int(time.time()) + 31 * 60,
+                success_url=with_order(
+                    settings.STRIPE_SUCCESS_URL, payment.order_id
+                ),
+                cancel_url=with_order(
+                    settings.STRIPE_CANCEL_URL, payment.order_id
+                ),
                 metadata={
                     "payment_id": str(payment.id),
                     "order_id": str(payment.order_id),
                 },
-
                 payment_intent_data={
                     "metadata": {
                         "payment_id": str(payment.id),
                         "order_id": str(payment.order_id),
                     }
-                }
-            )
-
-            payment.stripe_checkout_session_id = session.id
-            payment.save(update_fields=[
-                "stripe_checkout_session_id",
-                "updated_at"
-            ])
-
-            return Response(
-                {
-                    "message": "Checkout session created successfully.",
-                    "payment_id": payment.id,
-                    "checkout_url": session.url,
                 },
-                status=status.HTTP_201_CREATED
             )
-
         except stripe.StripeError:
             payment.status = Payment.Status.FAILED
-            payment.failure_message = (
-                "Unable to create Stripe checkout session."
-            )
-            payment.save(update_fields=[
-                "status",
-                "failure_message",
-                "updated_at"
-            ])
+            payment.failure_message = "Unable to create Stripe checkout session."
+            payment.save(update_fields=["status", "failure_message", "updated_at"])
 
             return Response(
                 {"error": "Payment initialization failed."},
-                status=status.HTTP_502_BAD_GATEWAY
+                status=status.HTTP_502_BAD_GATEWAY,
             )
+
+        payment.stripe_checkout_session_id = session.id
+        payment.save(update_fields=["stripe_checkout_session_id", "updated_at"])
+
+        return Response(
+            {
+                "message": "Checkout session created successfully.",
+                "payment_id": payment.id,
+                "checkout_url": session.url,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class StripeWebhookView(APIView):
@@ -182,35 +238,43 @@ class StripeWebhookView(APIView):
         )
 
     @staticmethod
+    def lock_order_and_payment(payment):
+        """Lock in a fixed order: cart, then order, then payment."""
+        lock_cart(payment.order.user_id)
+        order = Order.objects.select_for_update().get(pk=payment.order_id)
+        payment = Payment.objects.select_for_update().get(pk=payment.pk)
+        return order, payment
+
+    @staticmethod
     @transaction.atomic
     def handle_checkout_completed(session):
-        """Mark a payment as successful after checkout completion."""
+        """Confirm the order once Stripe reports that it is paid."""
 
         payment_id = session.get("metadata", {}).get("payment_id")
 
         if not payment_id or session.get("payment_status") != "paid":
             return
 
-        payment = Payment.objects.select_for_update().filter(
+        found = Payment.objects.select_related("order").filter(
             id=payment_id,
             stripe_checkout_session_id=session.get("id"),
         ).first()
 
-        # A declined card marks the payment FAILED, but the customer can
-        # still succeed with another card in the same Checkout Session.
-        if not payment or payment.status not in (
-            Payment.Status.PENDING,
-            Payment.Status.FAILED,
+        if not found:
+            return
+
+        order, payment = StripeWebhookView.lock_order_and_payment(found)
+
+        if payment.status in (
+            Payment.Status.SUCCEEDED,
+            Payment.Status.REFUNDED,
         ):
             return
 
         payment.status = Payment.Status.SUCCEEDED
-        payment.stripe_payment_intent_id = session.get(
-            "payment_intent"
-        )
+        payment.stripe_payment_intent_id = session.get("payment_intent")
         payment.paid_at = timezone.now()
         payment.failure_message = ""
-
         payment.save(update_fields=[
             "status",
             "stripe_payment_intent_id",
@@ -219,24 +283,50 @@ class StripeWebhookView(APIView):
             "updated_at",
         ])
 
-        Order.objects.filter(
-            id=payment.order_id,
-            status=Order.Status.PENDING,
-        ).update(status=Order.Status.CONFIRMED)
+        if order.status == Order.Status.PENDING:
+            order.status = Order.Status.CONFIRMED
+            order.save(update_fields=["status", "updated_at"])
+            remove_purchased_items(order)
+
+            transaction.on_commit(
+                lambda: send_order_confirmation_email.apply_async(
+                    args=[order.id], retry=False
+                ),
+                robust=True,  # a broker outage must not fail the webhook
+            )
+        elif order.status == Order.Status.CANCELLED:
+            logger.error("Order %s was paid after cancellation: refund it.", order.id)
 
     @staticmethod
     @transaction.atomic
     def handle_checkout_expired(session):
-        """Mark a pending payment as cancelled when checkout expires."""
+        """Cancel the payment and its order, and return the stock."""
 
-        payment = Payment.objects.select_for_update().filter(
+        found = Payment.objects.select_related("order").filter(
             stripe_checkout_session_id=session.get("id"),
-            status=Payment.Status.PENDING,
         ).first()
 
-        if payment:
-            payment.status = Payment.Status.CANCELLED
-            payment.save(update_fields=["status", "updated_at"])
+        if not found:
+            return
+
+        order, payment = StripeWebhookView.lock_order_and_payment(found)
+
+        if payment.status not in (
+            Payment.Status.PENDING,
+            Payment.Status.FAILED,
+        ):
+            return
+
+        payment.status = Payment.Status.CANCELLED
+        payment.save(update_fields=["status", "updated_at"])
+
+        another_live_payment = order.payments.filter(
+            status__in=[Payment.Status.PENDING, Payment.Status.SUCCEEDED],
+            stripe_checkout_session_id__isnull=False,
+        ).exists()
+
+        if order.status == Order.Status.PENDING and not another_live_payment:
+            cancel_order(order)
 
     @staticmethod
     @transaction.atomic

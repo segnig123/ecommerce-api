@@ -1,6 +1,25 @@
+from django import forms
 from django.contrib import admin
 
 from .models import Order, OrderItem
+from .serializers import status_change_error
+
+
+class OrderAdminForm(forms.ModelForm):
+    def clean_status(self):
+        new = self.cleaned_data["status"]
+        old = self.initial.get("status")
+
+        if old and old != new:
+            if new == Order.Status.CANCELLED:
+                raise forms.ValidationError(
+                    "Cancel through the API so stock and payments are updated."
+                )
+            error = status_change_error(old, new)
+            if error:
+                raise forms.ValidationError(error)
+
+        return new
 
 
 class OrderItemInline(admin.TabularInline):
@@ -30,6 +49,8 @@ class OrderItemInline(admin.TabularInline):
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     """Manage customer orders through the Django admin panel."""
+
+    form = OrderAdminForm
 
     list_display = (
         "order_number",
