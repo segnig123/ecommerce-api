@@ -112,7 +112,7 @@ class PaymentCreateView(APIView):
         try:
             session = stripe.checkout.Session.create(
                 mode="payment",
-                payment_method_types=["card"],
+                allowed_payment_method_types=["card"],
                 line_items=[
                     {
                         "price_data": {
