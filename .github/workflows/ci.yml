@@ -10,6 +10,9 @@ jobs:
   django-check:
     runs-on: ubuntu-latest
 
+    env:
+      CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+
     services:
       postgres:
         image: postgres:18

@@ -21,7 +21,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Environment configuration
 env = environ.Env()
-environ.Env.read_env(BASE_DIR / ".env", overwrite=True)
+environ.Env.read_env(BASE_DIR / ".env")
 
 # Import after read_env, so Cloudinary can see CLOUDINARY_URL
 import os
@@ -41,7 +41,7 @@ SECRET_KEY = env("SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DEBUG", default=False)
 
-ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[]) 
 
 RENDER_EXTERNAL_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME", default=None)
 
