@@ -16,13 +16,16 @@ from .models import Payment,StripeEvent
 from .serializers import PaymentSerializer
 
 from django.db import transaction
-from django.utils import timezone
 
 from rest_framework.permissions import AllowAny
 
 from orders.models import Order
-from orders.services import cancel_order, lock_cart, remove_purchased_items
-from orders.tasks import send_order_confirmation_email
+from orders.services import (
+    cancel_order,
+    confirm_paid_session,
+    lock_order_and_payment,
+    sync_paid_sessions,
+)
 
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -53,6 +56,7 @@ class PaymentCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         order_id = serializer.validated_data["order"].pk
         stripe.api_key = settings.STRIPE_SECRET_KEY
+        sync_paid_sessions(Order.objects.filter(pk=order_id))
 
         # The order lock stops two requests from creating two sessions.
         with transaction.atomic():
@@ -173,6 +177,8 @@ class StripeWebhookView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
+    # Signature checks protect this endpoint; rate limits would drop events.
+    throttle_classes = []
 
     @extend_schema(
         request=OpenApiTypes.OBJECT,
@@ -225,7 +231,7 @@ class StripeWebhookView(APIView):
                 )
 
             if event_type == "checkout.session.completed":
-               self.handle_checkout_completed(event_data)
+               confirm_paid_session(event_data)
 
             elif event_type == "checkout.session.expired":
                self.handle_checkout_expired(event_data)
@@ -239,66 +245,6 @@ class StripeWebhookView(APIView):
         )
 
     @staticmethod
-    def lock_order_and_payment(payment):
-        """Lock in a fixed order: cart, then order, then payment."""
-        lock_cart(payment.order.user_id)
-        order = Order.objects.select_for_update().get(pk=payment.order_id)
-        payment = Payment.objects.select_for_update().get(pk=payment.pk)
-        return order, payment
-
-    @staticmethod
-    @transaction.atomic
-    def handle_checkout_completed(session):
-        """Confirm the order once Stripe reports that it is paid."""
-
-        payment_id = session.get("metadata", {}).get("payment_id")
-
-        if not payment_id or session.get("payment_status") != "paid":
-            return
-
-        found = Payment.objects.select_related("order").filter(
-            id=payment_id,
-            stripe_checkout_session_id=session.get("id"),
-        ).first()
-
-        if not found:
-            return
-
-        order, payment = StripeWebhookView.lock_order_and_payment(found)
-
-        if payment.status in (
-            Payment.Status.SUCCEEDED,
-            Payment.Status.REFUNDED,
-        ):
-            return
-
-        payment.status = Payment.Status.SUCCEEDED
-        payment.stripe_payment_intent_id = session.get("payment_intent")
-        payment.paid_at = timezone.now()
-        payment.failure_message = ""
-        payment.save(update_fields=[
-            "status",
-            "stripe_payment_intent_id",
-            "paid_at",
-            "failure_message",
-            "updated_at",
-        ])
-
-        if order.status == Order.Status.PENDING:
-            order.status = Order.Status.CONFIRMED
-            order.save(update_fields=["status", "updated_at"])
-            remove_purchased_items(order)
-
-            transaction.on_commit(
-                lambda: send_order_confirmation_email.apply_async(
-                    args=[order.id], retry=False
-                ),
-                robust=True,  # a broker outage must not fail the webhook
-            )
-        elif order.status == Order.Status.CANCELLED:
-            logger.error("Order %s was paid after cancellation: refund it.", order.id)
-
-    @staticmethod
     @transaction.atomic
     def handle_checkout_expired(session):
         """Cancel the payment and its order, and return the stock."""
@@ -310,7 +256,7 @@ class StripeWebhookView(APIView):
         if not found:
             return
 
-        order, payment = StripeWebhookView.lock_order_and_payment(found)
+        order, payment = lock_order_and_payment(found)
 
         if payment.status not in (
             Payment.Status.PENDING,

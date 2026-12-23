@@ -35,7 +35,8 @@ class SignedWebhookTests(APITestCase):
                    "last_payment_error": {"message": "Card declined."}})
         self.send("evt_2", "checkout.session.completed",
                   {"object": "checkout.session", "id": "cs_1", "payment_status": "paid",
-                   "payment_intent": "pi_1", "metadata": metadata})
+                   "payment_intent": "pi_1", "metadata": metadata,
+                   "amount_total": 1000, "currency": "usd"})
         order.refresh_from_db()
         payment.refresh_from_db()
         self.assertEqual(order.status, Order.Status.CONFIRMED)

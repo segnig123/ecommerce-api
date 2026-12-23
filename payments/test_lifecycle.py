@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase
 
 from carts.models import Cart, CartItem
 from orders.models import Order
+from orders.services import confirm_paid_session
 from orders.tasks import release_abandoned_orders
 from payments.models import Payment
 from payments.views import StripeWebhookView
@@ -96,11 +97,12 @@ class OrderLifecycleTests(APITestCase):
         self.item.quantity = 3
         self.item.save()
         event = {"id": "cs_1", "payment_status": "paid", "payment_intent": "pi_1",
+                 "amount_total": 2000, "currency": "usd",
                  "metadata": {"payment_id": str(payment.id)}}
-        with patch("payments.views.send_order_confirmation_email.apply_async") as mail, \
+        with patch("orders.tasks.send_order_confirmation_email.apply_async") as mail, \
                 self.captureOnCommitCallbacks(execute=True):
-            StripeWebhookView.handle_checkout_completed(event)
-            StripeWebhookView.handle_checkout_completed(event)
+            confirm_paid_session(event)
+            confirm_paid_session(event)
         self.item.refresh_from_db()
         self.assertEqual(self.item.quantity, 1)
         mail.assert_called_once()

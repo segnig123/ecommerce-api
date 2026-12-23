@@ -243,6 +243,8 @@ class StripeWebhookViewTest(APITestCase):
                 "id": "cs_test_123",
                 "payment_status": "paid",
                 "payment_intent": "pi_test_123",
+                "amount_total": int(self.payment.amount * 100),
+                "currency": self.payment.currency,
                 "metadata": {
                     "payment_id": str(self.payment.id),
                 },
@@ -378,6 +380,8 @@ class StripeWebhookViewTest(APITestCase):
             "id": "cs_test_123",
             "payment_status": "paid",
             "payment_intent": "pi_test_123",
+            "amount_total": int(self.payment.amount * 100),
+            "currency": self.payment.currency,
             "metadata": {
                 "payment_id": str(self.payment.id),
             },

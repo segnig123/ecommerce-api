@@ -10,7 +10,12 @@ from rest_framework.exceptions import APIException
 from payments.models import Payment
 
 from .models import Order
-from .services import cancel_order, expire_open_sessions, lock_cart
+from .services import (
+    cancel_order,
+    expire_open_sessions,
+    lock_cart,
+    sync_paid_sessions,
+)
 import smtplib
 
 logger = logging.getLogger(__name__)
@@ -97,6 +102,7 @@ def release_abandoned_orders():
     released = 0
 
     for order_id, user_id in list(stale):
+        sync_paid_sessions(Order.objects.filter(id=order_id))
         try:
             with transaction.atomic():
                 lock_cart(user_id)

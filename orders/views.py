@@ -27,7 +27,12 @@ from .docs import (
     order_detail_docs,
     order_status_update_docs,
 )
-from .services import cancel_order, expire_open_sessions, lock_cart
+from .services import (
+    cancel_order,
+    expire_open_sessions,
+    lock_cart,
+    sync_paid_sessions,
+)
 from .tasks import release_abandoned_orders
 
 @checkout_docs
@@ -39,6 +44,9 @@ class CheckoutView(APIView):
     def post(self, request):
         serializer = CheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        # Confirm anything already paid before replacing unpaid orders.
+        sync_paid_sessions(Order.objects.filter(user=request.user))
 
         with transaction.atomic():
 
@@ -231,6 +239,8 @@ class OrderCancelView(APIView):
 
     @extend_schema(request=None, responses=OrderSerializer)
     def post(self, request, pk):
+        sync_paid_sessions(Order.objects.filter(pk=pk, user=request.user))
+
         with transaction.atomic():
             lock_cart(request.user.id)
             order = get_object_or_404(
