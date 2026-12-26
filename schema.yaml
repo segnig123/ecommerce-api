@@ -1651,6 +1651,8 @@ components:
           readOnly: true
         image:
           type: string
+          nullable: true
+          description: Return the secure Cloudinary image URL.
           readOnly: true
         name:
           type: string
@@ -1771,6 +1773,8 @@ components:
           readOnly: true
         image:
           type: string
+          nullable: true
+          description: Return the secure Cloudinary image URL.
           readOnly: true
         name:
           type: string
