@@ -81,7 +81,3 @@ class OrderAdmin(admin.ModelAdmin):
     inlines = [OrderItemInline]
 
     ordering = ("-created_at",)
-
-    @admin.display(description="Order Total")
-    def get_total(self, obj):
-        return obj.total_amount

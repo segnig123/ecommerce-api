@@ -34,6 +34,102 @@ paths:
           description: Invalid current password or password data.
         '401':
           description: Authentication credentials were not provided.
+  /api/accounts/logout/:
+    post:
+      operationId: accounts_logout_create
+      description: Blacklist the caller's refresh token.
+      summary: Log out
+      tags:
+      - Accounts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Logout'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Logout'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Logout'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Invalid token.
+  /api/accounts/password-reset/:
+    post:
+      operationId: accounts_password_reset_create
+      summary: Request a password reset e-mail
+      tags:
+      - Accounts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          description: Same reply for any e-mail.
+  /api/accounts/password-reset/confirm/:
+    post:
+      operationId: accounts_password_reset_confirm_create
+      summary: Set a new password
+      tags:
+      - Accounts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirm'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirm'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirm'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          description: Password changed.
+  /api/accounts/password-reset/validate/:
+    post:
+      operationId: accounts_password_reset_validate_create
+      summary: Check a password reset link
+      tags:
+      - Accounts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetToken'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetToken'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetToken'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          description: The link is usable.
   /api/accounts/profile/:
     get:
       operationId: accounts_profile_retrieve
@@ -519,6 +615,24 @@ paths:
         description: A search term.
         schema:
           type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - cancelled
+          - confirmed
+          - delivered
+          - pending
+          - processing
+          - shipped
+        description: |-
+          * `pending` - Pending
+          * `confirmed` - Confirmed
+          * `processing` - Processing
+          * `shipped` - Shipped
+          * `delivered` - Delivered
+          * `cancelled` - Cancelled
       tags:
       - orders
       security:
@@ -558,6 +672,28 @@ paths:
           description: ''
         '404':
           description: Order not found.
+  /api/orders/{id}/cancel/:
+    post:
+      operationId: orders_cancel_create
+      description: Let customers cancel their own unpaid order and free its stock.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - orders
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
   /api/orders/{id}/status/:
     put:
       operationId: orders_status_update
@@ -675,23 +811,92 @@ paths:
       description: Create a Stripe Checkout Session for an order.
       tags:
       - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Payment'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Payment'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Payment'
+        required: true
       security:
       - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+          description: ''
+  /api/payments/{id}/refund/:
+    post:
+      operationId: payments_refund_create
+      description: 'Staff only: refund a paid payment in full.'
+      summary: Refund a payment (staff)
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+          description: ''
   /api/payments/webhook/:
     post:
       operationId: payments_webhook_create
       description: Verify Stripe events and process each event only once.
       tags:
       - payments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: {}
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: {}
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: {}
       security:
       - {}
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/products/:
     get:
       operationId: products_list
@@ -1101,7 +1306,9 @@ components:
             $ref: '#/components/schemas/CartItem'
           readOnly: true
         total:
-          type: string
+          type: number
+          format: double
+          description: Calculate the total price of all items in the cart.
           readOnly: true
         created_at:
           type: string
@@ -1134,7 +1341,9 @@ components:
           maximum: 2147483647
           minimum: 0
         subtotal:
-          type: string
+          type: number
+          format: double
+          description: Calculate the subtotal using product price and quantity.
           readOnly: true
         created_at:
           type: string
@@ -1210,6 +1419,14 @@ components:
       required:
       - shipping_address
       - shipping_phone
+    Logout:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+      required:
+      - refresh
     Order:
       type: object
       description: Serialize an order with its associated items.
@@ -1226,7 +1443,10 @@ components:
           readOnly: true
         status:
           allOf:
-          - $ref: '#/components/schemas/StatusEnum'
+          - $ref: '#/components/schemas/Status804Enum'
+          readOnly: true
+        payment_status:
+          type: string
           readOnly: true
         shipping_address:
           type: string
@@ -1257,6 +1477,7 @@ components:
       - id
       - items
       - order_number
+      - payment_status
       - shipping_address
       - shipping_phone
       - status
@@ -1286,7 +1507,8 @@ components:
           type: integer
           readOnly: true
         subtotal:
-          type: string
+          type: number
+          format: double
           readOnly: true
         created_at:
           type: string
@@ -1305,7 +1527,7 @@ components:
       description: Allow administrators to update an order's status.
       properties:
         status:
-          $ref: '#/components/schemas/StatusEnum'
+          $ref: '#/components/schemas/Status804Enum'
       required:
       - status
     PaginatedCategoryList:
@@ -1354,6 +1576,40 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Product'
+    PasswordResetConfirm:
+      type: object
+      description: Check that a reset link is genuine, unexpired and unused.
+      properties:
+        uid:
+          type: string
+        token:
+          type: string
+        new_password:
+          type: string
+          writeOnly: true
+      required:
+      - new_password
+      - token
+      - uid
+    PasswordResetRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+      required:
+      - email
+    PasswordResetToken:
+      type: object
+      description: Check that a reset link is genuine, unexpired and unused.
+      properties:
+        uid:
+          type: string
+        token:
+          type: string
+      required:
+      - token
+      - uid
     PatchedCategory:
       type: object
       description: Serialize category data for API requests and responses.
@@ -1385,14 +1641,18 @@ components:
       description: Allow administrators to update an order's status.
       properties:
         status:
-          $ref: '#/components/schemas/StatusEnum'
+          $ref: '#/components/schemas/Status804Enum'
     PatchedProduct:
       type: object
-      description: Serialize product data and validate price and category activation
-        rules.
+      description: Serialize product data and validate price and category rules.
       properties:
         id:
           type: integer
+          readOnly: true
+        image:
+          type: string
+          nullable: true
+          description: Return the secure Cloudinary image URL.
           readOnly: true
         name:
           type: string
@@ -1433,13 +1693,88 @@ components:
         quantity:
           type: integer
           minimum: 1
-    Product:
+    Payment:
       type: object
-      description: Serialize product data and validate price and category activation
-        rules.
+      description: Serialize payment information and validate payment creation.
       properties:
         id:
           type: integer
+          readOnly: true
+        order:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PaymentStatusEnum'
+          readOnly: true
+        stripe_checkout_session_id:
+          type: string
+          readOnly: true
+          nullable: true
+        stripe_payment_intent_id:
+          type: string
+          readOnly: true
+          nullable: true
+        failure_message:
+          type: string
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - currency
+      - failure_message
+      - id
+      - order
+      - paid_at
+      - status
+      - stripe_checkout_session_id
+      - stripe_payment_intent_id
+      - updated_at
+    PaymentStatusEnum:
+      enum:
+      - pending
+      - succeeded
+      - failed
+      - cancelled
+      - refunded
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `succeeded` - Succeeded
+        * `failed` - Failed
+        * `cancelled` - Cancelled
+        * `refunded` - Refunded
+    Product:
+      type: object
+      description: Serialize product data and validate price and category rules.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        image:
+          type: string
+          nullable: true
+          description: Return the secure Cloudinary image URL.
           readOnly: true
         name:
           type: string
@@ -1477,11 +1812,70 @@ components:
       - category
       - created_at
       - id
+      - image
       - name
       - price
       - sku
       - slug
       - updated_at
+    Refund:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        payment:
+          type: integer
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          readOnly: true
+        currency:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/RefundStatusEnum'
+          readOnly: true
+          default: pending
+        stripe_refund_id:
+          type: string
+          readOnly: true
+          nullable: true
+        reason:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - currency
+      - id
+      - payment
+      - reason
+      - status
+      - stripe_refund_id
+    RefundRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 255
+    RefundStatusEnum:
+      enum:
+      - pending
+      - succeeded
+      - failed
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `succeeded` - Succeeded
+        * `failed` - Failed
     Register:
       type: object
       description: Serializer for creating new customer accounts.
@@ -1515,7 +1909,7 @@ components:
       - id
       - password
       - username
-    StatusEnum:
+    Status804Enum:
       enum:
       - pending
       - confirmed
@@ -1559,7 +1953,6 @@ components:
           readOnly: true
         refresh:
           type: string
-          writeOnly: true
       required:
       - access
       - refresh

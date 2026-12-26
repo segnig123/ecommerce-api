@@ -13,10 +13,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Create a non-root application user
 RUN groupadd --system appgroup && \
-    useradd --system --gid appgroup --create-home appuser
-
-# Switch to non-root user
-USER appuser
+    useradd --system --gid appgroup --create-home appuser && \
+    mkdir -p /app/staticfiles && \
+    chown appuser:appgroup /app/staticfiles
 
 # Copy application files with correct ownership
 COPY --chown=appuser:appgroup . .

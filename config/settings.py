@@ -86,6 +86,7 @@ MIDDLEWARE = [
 CORS_ALLOWED_ORIGINS = env.list(
     "CORS_ALLOWED_ORIGINS", default=["http://localhost:5173"]
 )
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 
 ROOT_URLCONF = 'config.urls'
 
@@ -183,9 +184,47 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/
+# SMTP when EMAIL_HOST is set; console in local development. Without either in
+# production, mail is discarded (never printed: reset links are secrets).
 
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = "noreply@ecommerce.com"
+EMAIL_HOST = env("EMAIL_HOST", default="")
+
+if EMAIL_HOST:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": EMAIL_HOST,
+                "port": env.int("EMAIL_PORT", default=587),
+                "username": env("EMAIL_HOST_USER", default=""),
+                "password": env("EMAIL_HOST_PASSWORD", default=""),
+                "use_tls": env.bool("EMAIL_USE_TLS", default=True),
+                "use_ssl": env.bool("EMAIL_USE_SSL", default=False),
+                "timeout": env.int("EMAIL_TIMEOUT", default=10),
+            },
+        }
+    }
+else:
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend"
+            if DEBUG
+            else "django.core.mail.backends.dummy.EmailBackend"
+        }
+    }
+
+del EMAIL_HOST  # the old EMAIL_* setting names must not be combined with MAILERS
+
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@ecommerce.com")
+
+# "celery" needs a running worker; "direct" sends from the web process.
+ORDER_EMAIL_DELIVERY = env("ORDER_EMAIL_DELIVERY", default="celery")
+# Send reset mail off the request thread so timing does not reveal accounts.
+PASSWORD_RESET_EMAIL_IN_BACKGROUND = True
+
+# Used to build links in e-mails.
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173").rstrip("/")
+PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
@@ -203,6 +242,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '30/minute',
         'user': '300/minute',
+        'password_reset': '5/hour',
     },
 }
 
@@ -281,10 +321,6 @@ CELERY_BEAT_SCHEDULE = {
     "release-abandoned-orders": {
         "task": "orders.tasks.release_abandoned_orders",
         "schedule": 600.0,
-    },
-    "count-pending-orders-every-minute": {
-        "task": "orders.tasks.count_pending_orders",
-        "schedule": 60.0,
     },
 }
 

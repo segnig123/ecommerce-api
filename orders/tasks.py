@@ -1,12 +1,15 @@
 import logging
+import smtplib
 from datetime import timedelta
 
 from celery import shared_task
+from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import APIException
 
+from config.emails import run_in_background
 from payments.models import Payment
 
 from .models import Order
@@ -16,14 +19,9 @@ from .services import (
     lock_cart,
     sync_paid_sessions,
 )
-import smtplib
 
 logger = logging.getLogger(__name__)
 
-
-@shared_task
-def test_celery_task(message):
-    return f"Background task completed: {message}"
 
 @shared_task(
     autoretry_for=(smtplib.SMTPException, OSError, TimeoutError),
@@ -79,13 +77,12 @@ Thank you for shopping with us!
     return f"Confirmation email sent for order {order.order_number}"
 
 
-@shared_task
-def count_pending_orders():
-    count = Order.objects.filter(status="pending").count()
-
-    print(f"Currently there are {count} pending orders.")
-
-    return count
+def queue_order_confirmation(order_id):
+    """Hand the confirmation e-mail to a worker, or send it from this process."""
+    if settings.ORDER_EMAIL_DELIVERY == "direct":
+        run_in_background(send_order_confirmation_email, order_id)
+    else:
+        send_order_confirmation_email.apply_async(args=[order_id], retry=False)
 
 
 @shared_task

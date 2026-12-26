@@ -34,8 +34,9 @@ class OrderSerializer(serializers.ModelSerializer):
     def get_payment_status(self, order) -> str:
         statuses = [payment.status for payment in order.payments.all()]
 
-        if "succeeded" in statuses:
-            return "succeeded"
+        for final in ("succeeded", "refunded"):
+            if final in statuses:
+                return final
 
         return statuses[0] if statuses else "unpaid"
 

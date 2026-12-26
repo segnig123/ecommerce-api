@@ -27,7 +27,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
-    def get_image(self, obj):
+    def get_image(self, obj) -> str | None:
         """Return the secure Cloudinary image URL."""
 
         if not obj.image:

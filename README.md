@@ -1,443 +1,140 @@
-# 🛒 E-Commerce REST API
+# AddisMart API
 
-A deployed RESTful e-commerce backend built with **Django REST Framework** and **PostgreSQL**.
+REST API for the AddisMart online store. Frontend: [ecommerce-frontend](https://github.com/segnig123/ecommerce-frontend).
 
-The API provides a backend system for user management, product catalogs, shopping carts, order processing, and online payments through Stripe.
+**Live API:** [ecommerce-api-demo-mgj3.onrender.com](https://ecommerce-api-demo-mgj3.onrender.com) ([Swagger](https://ecommerce-api-demo-mgj3.onrender.com/api/docs/))
 
-**Live API:** [https://ecommerce-api-demo-mgj3.onrender.com](https://ecommerce-api-demo-mgj3.onrender.com)
-
-**API Documentation:**
-- [Swagger UI](https://ecommerce-api-demo-mgj3.onrender.com/api/docs/)
-- [ReDoc](https://ecommerce-api-demo-mgj3.onrender.com/api/redoc/)
-- [OpenAPI Schema](https://ecommerce-api-demo-mgj3.onrender.com/api/schema/)
-
----
-
-## 📸 API Documentation Preview
-
-Explore the API through its interactive documentation.
-
-### Swagger API Documentation
-
-![Swagger Documentation](screenshots/swagger-overview.png)
-
-### Products API Response
-
+![Swagger overview](screenshots/swagger-overview.png)
 ![Products API](screenshots/products-api.png)
 
----
+## Stack
+Python 3.14, Django 6.1, Django REST Framework, PostgreSQL 18, Redis, Celery, SimpleJWT, Stripe Checkout, Cloudinary, drf-spectacular, Docker, GitHub Actions, Render.
 
-## ✨ Features
-
-- Custom user model and user registration
-- JWT authentication and token refresh
-- Product and category management
-- Shopping cart management
-- Order creation and management
-- Stripe Checkout integration
-- Stripe webhook processing
-- Role-based permissions and object ownership
-- Product filtering, searching, and ordering
-- API pagination
-- Redis caching
-- Celery background task configuration
-- Automated testing
-- Interactive API documentation
-- Docker configuration
-- GitHub Actions CI/CD
-- Live deployment
-
----
-
-## 🛠️ Technologies
-
-| Technology | Purpose |
-|---|---|
-| Python | Programming language |
-| Django | Backend framework |
-| Django REST Framework | REST API development |
-| PostgreSQL | Relational database |
-| Redis | Caching and task broker |
-| Celery | Background task processing |
-| Simple JWT | Authentication |
-| Stripe | Payment processing |
-| drf-spectacular | OpenAPI documentation |
-| Docker | Containerization |
-| Git & GitHub | Version control |
-| GitHub Actions | CI/CD |
-| Render | Application hosting |
-| Neon | Managed PostgreSQL |
-| Upstash | Managed Redis |
-
----
-
-## 🏗️ Project Architecture
-
-The application is divided into independent Django applications, each responsible for a specific business domain.
-
-```text
-ecommerce_api/
-│
-├── accounts/       # User management and authentication
-├── products/       # Products and categories
-├── carts/          # Shopping cart functionality
-├── orders/         # Order management
-├── payments/       # Stripe payment integration
-│
-├── config/         # Project configuration
-├── screenshots/    # README screenshots
-│
-├── compose.yaml
-├── build.sh
-├── requirements.txt
-├── manage.py
-└── README.md
-```
-
----
-
-## 📦 Application Modules
-
-### 1. Accounts
-
-- Custom user model
-- User registration
-- JWT authentication
-- Login and token refresh
-- Authentication and permission handling
-
-### 2. Products
-
-- Product and category models
-- Serializers and validation
-- CRUD API endpoints
-- Staff-based permissions
-- Filtering, searching, and ordering
-- Pagination
-
-### 3. Carts
-
-- Shopping cart and cart item models
-- Add products to cart
-- Retrieve cart details
-- Update cart items
-- Remove cart items
-- Calculate item subtotals and cart totals
-- Serializer validation
-
-### 4. Orders
-
-- Order and order item models
-- Create orders from shopping carts
-- Order item snapshots
-- Order management endpoints
-- Order status management
-- Customer ownership permissions
-- Order validation
-
-### 5. Payments
-
-- Payment model and status management
-- Stripe Checkout integration
-- Secure checkout session creation
-- Stripe webhook signature verification
-- Successful payment processing
-- Failed and expired payment handling
-- Automatic order confirmation after successful payment
-- Webhook event idempotency using Stripe event IDs
-
----
-
-## 🔐 Authentication
-
-The API uses **JSON Web Token (JWT)** authentication through Simple JWT.
-
-Protected endpoints require an access token.
-
-Include the token in the request header:
-
-```http
-Authorization: Bearer <your_access_token>
-```
-
-Authentication includes:
-
-- User registration
-- Login
-- Access token generation
-- Token refresh
-- Authenticated API access
-- Permission-based access control
-
----
-
-## 💳 Payment Integration
-
-Stripe Checkout is used to process online payments.
-
-### Payment Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/payments/` | Create a payment and Stripe Checkout session |
-| POST | `/api/payments/webhook/` | Receive Stripe webhook events |
-
-Supported webhook events:
-
-- `checkout.session.completed`
-- `checkout.session.expired`
-- `payment_intent.payment_failed`
-
-Webhook signatures are verified, and processed event IDs are stored to prevent duplicate processing.
-
----
-
-## 📚 API Documentation
-
-API documentation is generated using **drf-spectacular** and the OpenAPI specification.
-
-| Documentation | Endpoint |
-|---|---|
-| Swagger UI | `/api/docs/` |
-| ReDoc | `/api/redoc/` |
-| OpenAPI Schema | `/api/schema/` |
-
-The documentation provides:
-
-- Available API endpoints
-- HTTP methods
-- Request parameters and body formats
-- Response schemas
-- Authentication requirements
-- Interactive API testing through Swagger UI
-
----
-
-## 🗄️ Database
-
-PostgreSQL is used as the primary relational database.
-
-The project uses Django ORM for database operations and migrations.
-
-The main application domains include:
-
-- Users
-- Products
-- Categories
-- Shopping carts
-- Cart items
-- Orders
-- Order items
-- Payments
-
----
-
-## ⚙️ Local Installation
-
-### Prerequisites
-
-- Python 3.14+
-- PostgreSQL
-- Redis
-- Git
-
-### 1. Clone the repository
-
+## Quick start with Docker
 ```bash
 git clone https://github.com/segnig123/ecommerce-api.git
-
 cd ecommerce-api
+cp .env.docker.example .env.docker      # then edit it
+docker compose up --build
+docker compose exec web python manage.py createsuperuser
 ```
+This starts the web app (migrating and collecting static files first), PostgreSQL, Redis, a Celery worker and Celery beat, all locally. API: http://localhost:8000.
 
-### 2. Create a virtual environment
-
+## Quick start without Docker
+You need Python 3.14, PostgreSQL and Redis running.
 ```bash
 python -m venv .venv
-```
-
-Activate it:
-
-**Windows PowerShell**
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-**Linux/macOS**
-
-```bash
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
+source .venv/bin/activate               # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-### 4. Configure environment variables
-
-Create a `.env` file in the project root.
-
-Configure the required settings for your local environment:
-
-```env
-SECRET_KEY=your_secret_key
-DEBUG=True
-
-DB_NAME=your_database
-DB_USER=your_database_user
-DB_PASSWORD=your_database_password
-DB_HOST=localhost
-DB_PORT=5432
-
-REDIS_CACHE_URL=your_redis_url
-
-CELERY_BROKER_URL=your_redis_url
-CELERY_RESULT_BACKEND=your_redis_url
-
-STRIPE_SECRET_KEY=your_stripe_secret_key
-STRIPE_WEBHOOK_SECRET=your_stripe_webhook_secret
-```
-
-Configure any additional environment variables required by your Django settings.
-
-**Never commit your `.env` file or secret credentials to GitHub.**
-
-### 5. Apply database migrations
-
-```bash
+cp .env.example .env                    # then edit it
+createdb ecommerce_db                   # and a matching user, see DB_USER
 python manage.py migrate
-```
-
-### 6. Create a superuser
-
-```bash
 python manage.py createsuperuser
-```
-
-### 7. Start the development server
-
-```bash
 python manage.py runserver
 ```
+Never commit `.env` or `.env.docker`; only the `.example` files are tracked.
 
-The API will be available at:
+## Environment variables
+| Variable | Purpose |
+|---|---|
+| `SECRET_KEY` | required |
+| `DEBUG` | `False` in production (default) |
+| `ALLOWED_HOSTS` | comma separated; Render's hostname is added automatically |
+| `CORS_ALLOWED_ORIGINS` | frontend origins, e.g. `https://shop.example.com` (no trailing slash) |
+| `CSRF_TRUSTED_ORIGINS` | only needed for extra origins that post to Django forms |
+| `DATABASE_URL` | or `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` |
+| `CLOUDINARY_URL` | **required**, `cloudinary://KEY:SECRET@CLOUD` |
+| `REDIS_CACHE_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND` | required |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe credentials |
+| `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL` | frontend return pages (default to localhost) |
+| `FRONTEND_URL` | base of password reset links |
+| `PASSWORD_RESET_TIMEOUT` | seconds, default 3600 |
+| `EMAIL_*`, `DEFAULT_FROM_EMAIL`, `ORDER_EMAIL_DELIVERY` | see Email |
+| `CLEANUP_SECRET` | see Cleanup job |
+| `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, `SECURE_HSTS_SECONDS` | production security (apply when `DEBUG=False`) |
 
-```text
-http://127.0.0.1:8000/
-```
+## Cloudinary
+Product images are uploaded from Django admin to Cloudinary. Copy the `CLOUDINARY_URL` from the Cloudinary dashboard.
 
----
+## Email
+* With `EMAIL_HOST` set, mail goes over SMTP (`EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` or `EMAIL_USE_SSL`, `EMAIL_TIMEOUT`). `DEFAULT_FROM_EMAIL` must be a sender your provider accepts.
+* Without it, mail prints to the console when `DEBUG=True` and is discarded otherwise.
+* **Render free web services block SMTP ports 25, 465 and 587.** Use a provider that also offers port 2525, or a paid instance.
+* Failures are logged and never break a request.
 
-## 🧪 Automated Testing
+**Order confirmations**
+* `ORDER_EMAIL_DELIVERY=celery` (default) queues a task with retries. **It is only delivered while a Celery worker is running.** Without one, messages wait in Redis.
+* `ORDER_EMAIL_DELIVERY=direct` sends from a background thread in the web process. No worker is needed, but there are no retries.
 
-Automated tests cover the main application components.
+**Password reset** mail is always sent from the web process, so it needs no worker.
 
-Testing includes:
+## Authentication
+JWT: access tokens last 5 minutes, refresh tokens 1 day. Refresh tokens rotate and old ones are blacklisted. Send `Authorization: Bearer <access>`.
 
-- Model behavior and database constraints
-- Serializer validation
-- API endpoints and responses
-- Authentication and permissions
-- Object ownership
-- Payment processing
-- Stripe webhook handling
+* **Logout:** `POST /api/accounts/logout/` with `{"refresh": "..."}` blacklists that token. An issued access token stays valid until it expires (at most 5 minutes).
+* **Password reset:** request, then validate, then confirm. Links are single use and time limited, the reply never reveals whether an address exists, requests are limited to 5 per hour per client, and a successful reset revokes all refresh tokens.
 
-Run the test suite:
+Run `python manage.py flushexpiredtokens` now and then to prune old token rows.
 
+## API
+Interactive docs: `/api/docs/` (Swagger), `/api/redoc/`, schema at `/api/schema/`. Health check: `/health/`.
+
+| Method and path | Access | Purpose |
+|---|---|---|
+| `POST /api/accounts/register/` | public | create account |
+| `POST /api/accounts/token/`, `token/refresh/` | public | log in, refresh |
+| `POST /api/accounts/logout/` | user | log out |
+| `GET /api/accounts/profile/` | user | profile |
+| `POST /api/accounts/change-password/` | user | `old_password`, `new_password` |
+| `POST /api/accounts/password-reset/` | public | `email` |
+| `POST /api/accounts/password-reset/validate/` | public | `uid`, `token` |
+| `POST /api/accounts/password-reset/confirm/` | public | `uid`, `token`, `new_password` |
+| `GET /api/accounts/users/` | staff | list users |
+| `GET /api/products/`, `/api/categories/` (and `<id>/`) | public | browse (`search`, `ordering`, filters, `page`, `page_size`) |
+| `POST/PATCH/DELETE` on the same | staff | manage |
+| `GET /api/cart/` | user | view cart |
+| `POST /api/cart/items/`, `PATCH/DELETE /api/cart/items/<id>/`, `DELETE /api/cart/clear/` | user | change cart |
+| `POST /api/orders/checkout/` | user | order from cart |
+| `GET /api/orders/`, `/api/orders/<id>/` | user | own orders |
+| `POST /api/orders/<id>/cancel/` | user | cancel an unpaid order |
+| `PATCH /api/orders/<id>/status/` | staff | change status |
+| `POST /api/payments/` | user | start or resume Stripe Checkout (`order`) |
+| `POST /api/payments/<id>/refund/` | staff | full refund |
+| `POST /api/payments/webhook/` | Stripe | events |
+
+## Products
+Customers only see active products in active categories, in lists, search, details, cart additions and checkout. Staff see everything. The product list is cached in Redis for 5 minutes and invalidated after any product or category save or delete, checkout, cancellation or refund. Raw `QuerySet.update()` calls elsewhere must call `products.cache.invalidate_product_cache()`.
+
+## Orders and payments
+1. Checkout creates a `pending` order, reserves stock and replaces any earlier unpaid order.
+2. `POST /api/payments/` returns a Stripe Checkout URL. Calling it again resumes the open session; an expired session cancels the order and restocks it.
+3. The webhook confirms the order. If a webhook is missed, the API asks Stripe for the session state on payment, checkout, cancel and cleanup.
+4. Paid items are removed from the cart.
+
+Customers can cancel only unpaid orders. Shipping is free.
+
+### Webhook
+Point Stripe at `/api/payments/webhook/` and subscribe to `checkout.session.completed`, `checkout.session.expired`, `payment_intent.payment_failed`, `refund.created`, `refund.updated` and `refund.failed`. Locally: `stripe listen --forward-to localhost:8000/api/payments/webhook/`.
+
+### Refunds
+Staff can call the refund endpoint, or select payments in Django admin and choose *Refund in full*. Each attempt is recorded (`Refund`), and the database allows only one non-failed refund per payment. Unshipped orders are cancelled and restocked; shipped or delivered orders keep their status and stock. Partial refunds are not supported. If Stripe does not answer, the refund stays `pending`; calling it again reuses the same idempotency key.
+
+## Cleanup job
+Unpaid orders older than an hour are cancelled and restocked. Without a paid worker, `.github/workflows/release-orders.yml` calls `POST /api/orders/release-abandoned/` hourly with the `X-Cleanup-Secret` header. Set the GitHub secrets `API_BASE_URL` and `CLEANUP_SECRET`, and the same `CLEANUP_SECRET` on the server. An empty secret disables the endpoint.
+
+## Tests and CI
 ```bash
 python manage.py test
+python manage.py check
+python manage.py makemigrations --check --dry-run
 ```
+Tests need PostgreSQL (the user needs `CREATEDB`) and Redis. They use mocked Stripe responses. They clear the configured Redis cache, so never point them at production Redis. GitHub Actions runs all three on pushes and pull requests to `main`.
 
----
-
-## 🐳 Docker
-
-Docker configuration is included to support containerized development.
-
-The project includes:
-
-```text
-compose.yaml
-.env.docker
-```
-
-Start the configured services:
-
-```bash
-docker compose up --build
-```
-
-Stop the services:
-
-```bash
-docker compose down
-```
-
----
-
-## 🔄 CI/CD
-
-GitHub Actions is used to automate project checks.
-
-The configured workflow includes:
-
-- Automated Django system checks
-- Migration validation
-
-The project uses Git and GitHub for version control and collaborative development practices.
-
----
-
-## ☁️ Deployment
-
-The application is deployed using a free-tier hosting architecture.
-
-| Component | Service |
-|---|---|
-| Web application | Render |
-| PostgreSQL database | Neon |
-| Redis | Upstash |
-| Source control | GitHub |
-| CI/CD | GitHub Actions |
-
-The deployment uses environment variables for sensitive configuration.
-
-The application also uses Gunicorn and WhiteNoise for application serving and static file handling.
-
-**Live application:** [https://ecommerce-api-demo-mgj3.onrender.com](https://ecommerce-api-demo-mgj3.onrender.com)
-
----
-
-## 🚀 Development Progress
-
-| Component | Status |
-|---|---|
-| Project Setup | Completed |
-| Accounts | Completed |
-| Products | Completed |
-| Carts | Completed |
-| Orders | Completed |
-| Payments | Completed |
-| API Documentation | Completed |
-| Automated Testing | Implemented |
-| Docker Configuration | Completed |
-| CI/CD | Implemented |
-| Deployment | Completed |
-
----
-
-## 🔒 Security
-
-- Environment-based secret management
-- JWT authentication
-- Permission-based access control
-- Stripe webhook signature verification
-- HTTPS deployment
-- Production security configuration
-
----
+## Deployment (Render)
+* Build command: `bash build.sh` (installs, collects static files, migrates).
+* Start command: `gunicorn config.wsgi:application`
+* Set `DEBUG=False`, `SECRET_KEY`, `DATABASE_URL`, the Redis, Stripe, Cloudinary and email variables, `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL`, `STRIPE_SUCCESS_URL` and `STRIPE_CANCEL_URL` (production frontend, not localhost).
+* No Celery worker is required: use `ORDER_EMAIL_DELIVERY=direct`.
 
 ## 👨‍💻 Author
 
