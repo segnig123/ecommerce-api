@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 import stripe
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 
 from config.test_utils import PASSWORD, ShopTestCase
 from orders.models import Order, OrderItem
@@ -152,6 +153,14 @@ class RefundTests(ShopTestCase):
         self.assertEqual(response.status_code, 200)
         self.assert_state("refunded", "cancelled", 7)
 
+    # Admin pages need collectstatic under manifest storage; CI does not run it.
+    @override_settings(
+        STORAGES={
+            "staticfiles": {
+                "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+            }
+        }
+    )
     def test_admin_action_refunds_once(self, create):
         create.return_value = stripe_refund()
         admin = get_user_model().objects.create_superuser(
