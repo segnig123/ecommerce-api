@@ -2,8 +2,9 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import stripe
+from django.contrib.auth import get_user_model
 
-from config.test_utils import ShopTestCase
+from config.test_utils import PASSWORD, ShopTestCase
 from orders.models import Order, OrderItem
 from payments.models import Payment, Refund
 from payments.refunds import sync_refund_event
@@ -150,3 +151,18 @@ class RefundTests(ShopTestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assert_state("refunded", "cancelled", 7)
+
+    def test_admin_action_refunds_once(self, create):
+        create.return_value = stripe_refund()
+        admin = get_user_model().objects.create_superuser(
+            "root", "root@example.com", PASSWORD
+        )
+        self.client.force_login(admin)
+        data = {"action": "refund_in_full", "_selected_action": [self.payment.pk]}
+        for _ in range(2):
+            response = self.client.post(
+                "/admin/payments/payment/", data, format="multipart", follow=True
+            )
+            self.assertEqual(response.status_code, 200)
+        self.assert_state("refunded", "cancelled", 7)
+        create.assert_called_once()
