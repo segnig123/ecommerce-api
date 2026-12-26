@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Payment
+from .models import Payment, Refund
 from orders.models import Order
 
 
@@ -73,3 +73,25 @@ class PaymentSerializer(serializers.ModelSerializer):
             order=order,
             amount=order.total_amount
         )
+
+
+class RefundRequestSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        max_length=255, required=False, allow_blank=True
+    )
+
+
+class RefundSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Refund
+        fields = [
+            "id",
+            "payment",
+            "amount",
+            "currency",
+            "status",
+            "stripe_refund_id",
+            "reason",
+            "created_at",
+        ]
+        read_only_fields = fields

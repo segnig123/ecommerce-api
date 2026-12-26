@@ -55,9 +55,8 @@ class AddToCartView(APIView):
         quantity = serializer.validated_data["quantity"]
 
         product = get_object_or_404(
-            Product.objects.select_for_update(),
+            Product.objects.visible().select_for_update(of=("self",)),
             id=product_id,
-            is_active=True
         )
 
         cart, created = Cart.objects.get_or_create(

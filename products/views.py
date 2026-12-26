@@ -16,15 +16,33 @@ from .docs import (
     category_detail_docs,
 )
 
-from django.views.decorators.cache import cache_page
 from django.utils.decorators import method_decorator
-from django.core.cache import cache
+
+from .cache import cache_product_list
+
+
+def is_staff(view):
+    return bool(view.request.user and view.request.user.is_staff)
+
+
+class VisibleProductsMixin:
+    """Staff see every product; everyone else only the visible ones."""
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        return queryset if is_staff(self) else queryset.visible()
+
+
+class VisibleCategoriesMixin:
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        return queryset if is_staff(self) else queryset.filter(is_active=True)
 
 # PRODUCT VIEWS
 
-@method_decorator(cache_page(60 * 5), name="dispatch")
+@method_decorator(cache_product_list(60 * 5), name="dispatch")
 @product_list_create_docs
-class ProductListCreateView(generics.ListCreateAPIView):
+class ProductListCreateView(VisibleProductsMixin, generics.ListCreateAPIView):
 
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
@@ -64,33 +82,20 @@ class ProductListCreateView(generics.ListCreateAPIView):
 
     pagination_class = ProductPagination
 
-    def perform_create(self, serializer):
-        serializer.save()
-        cache.clear()
-
 
 @product_detail_docs
-class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
+class ProductDetailView(VisibleProductsMixin, generics.RetrieveUpdateDestroyAPIView):
 
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
 
     permission_classes = [IsAuthenticatedOrReadOnly, IsStaffOrReadOnly]
 
-    def perform_update(self, serializer):
-        serializer.save()
-        cache.clear()
-
-
-    def perform_destroy(self, instance):
-        instance.delete()
-        cache.clear()
-
 
 # CATEGORY VIEWS
 
 @category_list_create_docs
-class CategoryListCreateView(generics.ListCreateAPIView):
+class CategoryListCreateView(VisibleCategoriesMixin, generics.ListCreateAPIView):
 
     queryset = Category.objects.all()
     serializer_class = CategorySerializer
@@ -125,7 +130,7 @@ class CategoryListCreateView(generics.ListCreateAPIView):
 
 
 @category_detail_docs
-class CategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
+class CategoryDetailView(VisibleCategoriesMixin, generics.RetrieveUpdateDestroyAPIView):
 
     queryset = Category.objects.all()
     serializer_class = CategorySerializer

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import PaymentCreateView, StripeWebhookView
+from .views import PaymentCreateView, RefundView, StripeWebhookView
 
 
 app_name = "payments"
@@ -12,4 +12,5 @@ urlpatterns = [
         StripeWebhookView.as_view(),
         name="stripe-webhook",
     ),
+    path("<int:pk>/refund/", RefundView.as_view(), name="payment-refund"),
 ]

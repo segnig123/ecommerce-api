@@ -7,11 +7,12 @@ on:
     branches: [main]
 
 jobs:
-  django-check:
+  test:
     runs-on: ubuntu-latest
 
     env:
-      CLOUDINARY_URL: ${{ secrets.CLOUDINARY_URL }}
+      # A dummy value: tests never contact Cloudinary, so no secret is needed.
+      CLOUDINARY_URL: cloudinary://ci-key:ci-secret@ci-cloud
 
     services:
       postgres:
@@ -73,3 +74,6 @@ jobs:
 
       - name: Check database migrations
         run: python manage.py makemigrations --check --dry-run
+
+      - name: Run tests
+        run: python manage.py test

@@ -13,6 +13,13 @@ class Category(models.Model):
     def __str__(self):
         return self.name
 
+
+class ProductQuerySet(models.QuerySet):
+    def visible(self):
+        """Products that customers may see and buy."""
+        return self.filter(is_active=True, category__is_active=True)
+
+
 class Product(models.Model):
     category = models.ForeignKey(
         Category,
@@ -36,6 +43,8 @@ class Product(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = ProductQuerySet.as_manager()
 
     def __str__(self):
         return self.name

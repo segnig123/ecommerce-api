@@ -13,6 +13,7 @@ from rest_framework.exceptions import APIException
 
 from carts.models import Cart, CartItem
 from payments.models import Payment
+from products.cache import invalidate_product_cache
 from products.models import Product
 
 from .models import Order
@@ -81,6 +82,7 @@ def cancel_order(order):
 
     order.status = Order.Status.CANCELLED
     order.save(update_fields=["status", "updated_at"])
+    invalidate_product_cache()
 
 
 def remove_purchased_items(order):
@@ -117,7 +119,7 @@ def confirm_paid_session(session):
     or an API retrieval. Never pass it data sent by the browser.
     """
     # Imported here because orders.tasks imports this module.
-    from .tasks import send_order_confirmation_email
+    from .tasks import queue_order_confirmation
 
     payment_id = (session.get("metadata") or {}).get("payment_id")
 
@@ -161,9 +163,7 @@ def confirm_paid_session(session):
         remove_purchased_items(order)
 
         transaction.on_commit(
-            lambda: send_order_confirmation_email.apply_async(
-                args=[order.id], retry=False
-            ),
+            lambda: queue_order_confirmation(order.id),
             robust=True,  # a broker outage must not undo the payment
         )
     elif order.status == Order.Status.CANCELLED:

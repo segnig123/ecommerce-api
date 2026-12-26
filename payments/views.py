@@ -10,10 +10,16 @@ from django.conf import settings
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from django.shortcuts import get_object_or_404
 
 from .models import Payment,StripeEvent
-from .serializers import PaymentSerializer
+from .refunds import refund_payment, sync_refund_event
+from .serializers import (
+    PaymentSerializer,
+    RefundRequestSerializer,
+    RefundSerializer,
+)
 
 from django.db import transaction
 
@@ -239,6 +245,13 @@ class StripeWebhookView(APIView):
             elif event_type == "payment_intent.payment_failed":
               self.handle_payment_failed(event_data)
 
+            elif event_type in (
+                "refund.created",
+                "refund.updated",
+                "refund.failed",
+            ):
+                sync_refund_event(event_data)
+
         return Response(
              {"message": "Webhook received successfully."},
             status=status.HTTP_200_OK,
@@ -303,3 +316,26 @@ class StripeWebhookView(APIView):
                 "failure_message",
                 "updated_at",
             ])
+
+
+class RefundView(APIView):
+    """Staff only: refund a paid payment in full."""
+
+    permission_classes = [IsAdminUser]
+
+    @extend_schema(
+        summary="Refund a payment (staff)",
+        request=RefundRequestSerializer,
+        responses={201: RefundSerializer},
+    )
+    def post(self, request, pk):
+        payment = get_object_or_404(Payment, pk=pk)
+        serializer = RefundRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        refund = refund_payment(
+            payment.pk, request.user, serializer.validated_data.get("reason", "")
+        )
+
+        return Response(
+            RefundSerializer(refund).data, status=status.HTTP_201_CREATED
+        )

@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from rest_framework.generics import UpdateAPIView,ListAPIView, RetrieveAPIView
 
 from carts.models import CartItem
+from products.cache import invalidate_product_cache
 from products.models import Product
 
 from .models import Order, OrderItem
@@ -80,7 +81,8 @@ class CheckoutView(APIView):
             products = {
                 product.id: product
                 for product in Product.objects
-                .select_for_update()
+                .select_related("category")
+                .select_for_update(of=("self",))
                 .filter(id__in=product_ids)
             }
 
@@ -91,7 +93,11 @@ class CheckoutView(APIView):
             for cart_item in cart_items:
                 product = products.get(cart_item.product_id)
 
-                if product is None or not product.is_active:
+                if (
+                    product is None
+                    or not product.is_active
+                    or not product.category.is_active
+                ):
                     return Response(
                         {
                             "detail": (
@@ -147,6 +153,8 @@ class CheckoutView(APIView):
                 Product.objects.filter(id=item.product_id).update(
                     stock_quantity=F("stock_quantity") - item.quantity
                 )
+
+            invalidate_product_cache()
 
         return Response(
             OrderSerializer(order).data,
